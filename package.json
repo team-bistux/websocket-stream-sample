@@ -1,0 +1,25 @@
+{
+  "name": "sip-media-ws-agent-boilerplate",
+  "version": "1.0.0",
+  "description": "Node.js WebSocket server boilerplate for sip-media-go AI agent developers (supports websocket_proxy and ws dial-plan modes)",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test:mock": "node test/mock-gateway.test.js"
+  },
+  "keywords": [
+    "sip-media-go",
+    "websocket",
+    "pcmu",
+    "ulaw",
+    "voice-agent",
+    "boilerplate"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "ws": "^8.18.0"
+  }
+}
