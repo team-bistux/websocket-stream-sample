@@ -1,11 +1,11 @@
 # Node.js WebSocket Agent Boilerplate for Ainvox Connect
 
-Starter WebSocket server for AI voice agent developers integrating with Ainvox Connect (`sip-media-go`). It speaks the **Twilio Bidirectional Media Streams** JSON protocol, accepts exact-path WebSocket connections, streams a static audio file from the root directory (`sample-audio.wav`), logs inbound caller audio, and prints **all bidirectional signalling JSON payloads** (`connected`, `start`, `mark`, `clear`, `stop`) to the console.
+Starter WebSocket server for AI voice agent developers integrating with Ainvox Connect. It uses the **Ainvox Connect bidirectional media streaming** JSON protocol, accepts exact-path WebSocket connections, streams a static audio file from the root directory (`sample-audio.wav`), logs inbound caller audio, and prints **all bidirectional signalling JSON payloads** (`connected`, `start`, `mark`, `clear`, `stop`) to the console.
 
 ## Features
 
-- **Exact-path WebSocket routing (`WS_PATH`)**: Connects to your configured URL verbatim (e.g., `ws://localhost:8090/` or `wss://example.com/provider-stream`) with no forced `/:destination/:fromNumber/:callerID` suffixes. Both `GATEWAY_MODE=ws` and `GATEWAY_MODE=websocket_proxy` use this exact-path Twilio-compatible protocol (`LEGACY_PATH_PARAMS=true` is available as an opt-in fallback).
-- **Twilio-compatible metadata extraction**: Reads `from`, `to`, `callerId`, `direction`, `tag`, and `sessionData` fields directly from `start.customParameters` (and `accountSid` / `callSid` / `streamSid` from `start`).
+- **Exact-path WebSocket routing (`WS_PATH`)**: Connects to your configured URL verbatim (e.g., `ws://localhost:8090/` or `wss://example.com/provider-stream`). Both `GATEWAY_MODE=ws` and `GATEWAY_MODE=websocket_proxy` use this exact-path bidirectional streaming protocol (`LEGACY_PATH_PARAMS=true` is available as an opt-in fallback).
+- **Structured call metadata extraction**: Reads `from`, `to`, `callerId`, `direction`, `tag`, and `sessionData` fields directly from `start.customParameters` (and `accountSid` / `callSid` / `streamSid` from `start`).
 - **Automatic static audio conversion**: Reads `.wav` (PCM or μ-law, any sample rate/channel count) or raw `.ulaw`/`.pcmu` from the root directory, resamples/encodes to **8 kHz mono G.711 μ-law (PCMU)**, and pads to 160-byte frames with `0xFF` silence.
 - **Full signalling visibility**: Logs every inbound (`<- GW`) and outbound (`-> GW`) signalling JSON payload in full, plus configurable inbound audio stream logging (`summary`, `metadata`, or `raw`).
 
@@ -17,7 +17,8 @@ Starter WebSocket server for AI voice agent developers integrating with Ainvox C
    ```
 
 2. Configure `.env` (already created from `.env.example`):
-   - Set `GATEWAY_MODE=ws` (default) and `WS_PATH=/` (or e.g. `WS_PATH=/provider-stream` to match your `url` / `x-wsurl`).
+   - Set `GATEWAY_MODE=ws` (recommended; `websocket_proxy` is also supported as an alias) and `WS_PATH=/` (or e.g. `WS_PATH=/provider-stream` to match your `url` / `x-wsurl` verbatim).
+   - Keep `LEGACY_PATH_PARAMS=false` (default). Only set `LEGACY_PATH_PARAMS=true` if you need the legacy `<WS_AGENT_BASE_PATH>/:destination/:fromNumber/:callerID` path routing.
 
 3. Run the server:
    ```bash
@@ -29,14 +30,14 @@ Starter WebSocket server for AI voice agent developers integrating with Ainvox C
    npm run test:mock
    ```
 
-## Signalling & Media Protocol (Twilio-Compatible)
+## Signalling & Media Protocol
 
 ### WebSocket Connection URL
 
 Ainvox Connect connects to the exact `url` / `x-wsurl` configured (preserving path and query parameters verbatim):
 
 ```text
-WS_PATH=/              -> ws://localhost:8090/
+WS_PATH=/                -> ws://localhost:8090/
 WS_PATH=/provider-stream -> wss://example.com/provider-stream
 ```
 
@@ -130,7 +131,7 @@ All signalling and media messages are JSON text frames.
 
 ### Media Streaming (`media`)
 
-- **Codec & Framing**: Base64-encoded **8 kHz mono G.711 μ-law (PCMU)**, sent in **160-byte chunks every 20 ms** (`CHUNK_SIZE_BYTES=160`, `CHUNK_INTERVAL_MS=20`). `0xFF` bytes represent silence.
+- **Codec & Framing**: Base64-encoded **8 kHz mono G.711 μ-law (PCMU)**. This boilerplate streams **160-byte chunks every 20 ms** (`CHUNK_SIZE_BYTES=160`, `CHUNK_INTERVAL_MS=20`), with `0xFF` bytes representing silence. Ainvox Connect also accepts arbitrary outbound TTS chunk sizes and frames them into 160-byte / 20 ms RTP packets.
 - **Inbound (`Ainvox Connect -> Agent`)**:
   ```json
   {
