@@ -38,7 +38,7 @@ export function loadConfig({ env = process.env, rootDir = process.cwd(), loadEnv
     dotenv.config({ path: path.resolve(rootDir, '.env') });
   }
 
-  const mode = (env.GATEWAY_MODE || 'websocket_proxy').trim();
+  const mode = (env.GATEWAY_MODE || 'ws').trim();
   if (!VALID_MODES.has(mode)) {
     throw new Error(
       `Invalid GATEWAY_MODE "${mode}". Expected one of: ${Array.from(VALID_MODES).join(', ')}`,
@@ -57,12 +57,16 @@ export function loadConfig({ env = process.env, rootDir = process.cwd(), loadEnv
     ? audioFileRaw
     : path.resolve(rootDir, audioFileRaw);
 
+  const wsPath = normalizePath(env.WS_PATH || env.WS_PROXY_PATH, '/');
+
   return {
     mode,
     host: (env.HOST || '0.0.0.0').trim(),
     port: parsePositiveInt(env.PORT, 8090, 'PORT'),
-    wsProxyPath: normalizePath(env.WS_PROXY_PATH, '/'),
+    wsPath,
+    wsProxyPath: normalizePath(env.WS_PROXY_PATH, wsPath),
     wsAgentBasePath: normalizePath(env.WS_AGENT_BASE_PATH, '/chat/v1/call'),
+    legacyPathParams: parseBoolean(env.LEGACY_PATH_PARAMS, false),
     staticAudioFile,
     chunkSizeBytes: parsePositiveInt(env.CHUNK_SIZE_BYTES, 160, 'CHUNK_SIZE_BYTES'),
     chunkIntervalMs: parsePositiveInt(env.CHUNK_INTERVAL_MS, 20, 'CHUNK_INTERVAL_MS'),

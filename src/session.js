@@ -16,7 +16,13 @@ export class CallSession {
 
     this.callSid = null;
     this.streamSid = null;
+    this.accountSid = null;
+    this.protocol = null;
+    this.protocolVersion = null;
+    this.mediaFormat = null;
+    this.tracks = null;
     this.customParameters = null;
+    this.callMetadata = null;
 
     this.closed = false;
     this.streamingTimer = null;
@@ -80,6 +86,9 @@ export class CallSession {
 
     const eventName = msg?.event;
     switch (eventName) {
+      case 'connected':
+        this.handleConnected(msg);
+        break;
       case 'start':
         this.handleStart(msg);
         break;
@@ -98,21 +107,53 @@ export class CallSession {
     }
   }
 
+  handleConnected(msg) {
+    this.logger.signalling('in', 'connected', msg);
+    this.protocol = msg.protocol || null;
+    this.protocolVersion = msg.version || null;
+  }
+
   handleStart(msg) {
     this.logger.signalling('in', 'start', msg);
 
-    this.callSid = msg.callSid || msg.start?.callSid || null;
+    this.callSid = msg.start?.callSid || msg.callSid || null;
     this.streamSid = msg.streamSid || msg.start?.streamSid || null;
-    this.customParameters = msg.start?.customParameters || null;
+    this.accountSid = msg.start?.accountSid || null;
+    this.tracks = msg.start?.tracks || null;
+    this.mediaFormat = msg.start?.mediaFormat || null;
+    this.customParameters = msg.start?.customParameters || {};
+
+    this.callMetadata = {
+      from:
+        this.customParameters.from ||
+        this.customParameters.phone_number ||
+        msg.start?.fromNumber ||
+        this.route.params?.fromNumber ||
+        null,
+      to:
+        this.customParameters.to ||
+        msg.start?.destination ||
+        this.route.params?.destination ||
+        null,
+      callerId:
+        this.customParameters.callerId ||
+        msg.start?.callerID ||
+        this.route.params?.callerID ||
+        null,
+      direction: this.customParameters.direction || null,
+      tag: this.customParameters.tag || null,
+      accountSid: this.accountSid,
+      customParameters: this.customParameters,
+    };
 
     this.stats.callSid = this.callSid;
     this.stats.streamSid = this.streamSid;
+    this.stats.accountSid = this.accountSid;
 
     if (this.config.sendStartAck) {
       this.sendSignalling('start', {
         event: 'start',
         streamSid: this.streamSid,
-        callSid: this.callSid,
       });
     }
 
@@ -155,6 +196,9 @@ export class CallSession {
         isSilence,
         callSid: this.callSid,
         streamSid: this.streamSid,
+        accountSid: this.accountSid,
+        callMetadata: this.callMetadata,
+        customParameters: this.customParameters,
         routeParams: this.route.params,
       });
     }
@@ -163,9 +207,11 @@ export class CallSession {
   handleMark(msg) {
     this.logger.signalling('in', 'mark', msg);
 
+    // Twilio Media Streams signals completion by returning mark with matching name (without ack:true).
+    // Also tolerate legacy gateways that send ack:true, while ignoring explicit ack:false.
     if (
       this.config.hangupAfterPlayback &&
-      msg.mark?.ack === true &&
+      msg.mark?.ack !== false &&
       msg.mark?.name &&
       msg.mark.name === this.lastSentMarkName
     ) {
@@ -197,13 +243,10 @@ export class CallSession {
         const frame = this.audio.frames[this.frameIndex];
         const outboundMsg = {
           event: 'media',
+          streamSid: this.streamSid,
           media: {
             payload: frame.base64,
-            timestamp: 0,
-            track: 'outbound',
           },
-          callSid: this.callSid,
-          streamSid: this.streamSid,
         };
 
         this.ws.send(JSON.stringify(outboundMsg));
@@ -257,21 +300,20 @@ export class CallSession {
   }
 
   /**
-   * Sends a mark checkpoint; sip-media-go replies with mark { ack: true } once preceding audio plays out.
+   * Sends a Twilio-compatible mark checkpoint; sip-media-go emits a matching mark event
+   * once all preceding outbound audio finishes playing.
    */
   sendMark(name) {
     this.lastSentMarkName = name;
     return this.sendSignalling('mark', {
       event: 'mark',
-      mark: { name },
-      callSid: this.callSid,
       streamSid: this.streamSid,
+      mark: { name },
     });
   }
 
   /**
-   * Sends a clear event for barge-in interruption.
-   * Note: sip-media-go skips clear if < 3 packets are queued or within 500 ms of a prior clear.
+   * Sends a clear event for immediate barge-in buffer interruption.
    */
   sendClear() {
     return this.sendSignalling('clear', {
@@ -287,7 +329,6 @@ export class CallSession {
     this.stopStreaming();
     return this.sendSignalling('stop', {
       event: 'stop',
-      callSid: this.callSid,
       streamSid: this.streamSid,
     });
   }

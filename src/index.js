@@ -88,10 +88,9 @@ export async function startServer({ config: customConfig, onInboundAudio } = {})
 
   const address = httpServer.address();
   const boundPort = typeof address === 'object' && address ? address.port : config.port;
-  const expectedPath =
-    config.mode === 'websocket_proxy'
-      ? config.wsProxyPath
-      : `${config.wsAgentBasePath === '/' ? '' : config.wsAgentBasePath}/:destination/:fromNumber/:callerID`;
+  const expectedPath = config.legacyPathParams
+    ? `${config.wsAgentBasePath === '/' ? '' : config.wsAgentBasePath}/:destination/:fromNumber/:callerID`
+    : config.wsPath;
 
   logger.info('WebSocket server listening', {
     mode: config.mode,

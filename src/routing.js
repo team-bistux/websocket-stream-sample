@@ -16,25 +16,27 @@ function normalizePathname(rawUrl) {
 }
 
 /**
- * Resolves an incoming WebSocket HTTP upgrade request against the active GATEWAY_MODE.
+ * Resolves an incoming WebSocket HTTP upgrade request against the configured path.
  *
- * - websocket_proxy: matches config.wsProxyPath verbatim (no extra path segments).
- * - ws: matches <config.wsAgentBasePath>/:destination/:fromNumber/:callerID.
+ * - Default (both `ws` and `websocket_proxy`): matches exact `config.wsPath` verbatim
+ *   (e.g. `/` or `/provider-stream`) with all call metadata delivered in `start.customParameters`.
+ * - Opt-in legacy (`config.legacyPathParams === true`): matches `<wsAgentBasePath>/:destination/:fromNumber/:callerID`.
  */
 export function resolveUpgradeRoute(rawUrl, config) {
   const pathname = normalizePathname(rawUrl);
 
-  if (config.mode === 'websocket_proxy') {
-    if (pathname !== config.wsProxyPath) {
+  if (!config.legacyPathParams) {
+    const expectedPath = config.wsPath || config.wsProxyPath || '/';
+    if (pathname !== expectedPath) {
       return {
         matched: false,
-        reason: `Expected proxy path "${config.wsProxyPath}", got "${pathname}"`,
+        reason: `Expected WebSocket path "${expectedPath}", got "${pathname}"`,
       };
     }
 
     return {
       matched: true,
-      mode: 'websocket_proxy',
+      mode: config.mode,
       pathname,
       params: null,
     };
